@@ -147,6 +147,8 @@ docker compose restart app   # reload model.joblib in workers
 | Method | Path                   | Description                                 |
 | ------ | ---------------------- | ------------------------------------------- |
 | POST   | `/v1/chat/completions` | Chat completion (streaming + non-streaming) |
+| GET    | `/v1/models`           | OpenAI-compatible model list (`local/LLMRouter` plus active registry models) |
+| GET    | `/v1/models/{id}`      | OpenAI-compatible retrieve (supports ids with `/`) |
 
 
 ### Model Registry

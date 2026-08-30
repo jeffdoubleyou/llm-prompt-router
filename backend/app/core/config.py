@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     )
 
     default_model: str = "gpt-4o-mini"
+    # Public model id advertised on GET /v1/models for OpenAI-compatible clients.
+    openai_compat_model_id: str = "local/LLMRouter"
 
     queue_poll_interval: float = 1.0
     worker_concurrency: int = 4

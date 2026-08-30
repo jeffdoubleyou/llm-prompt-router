@@ -26,6 +26,7 @@ from app.services.router_service import (
     estimate_token_count,
     extract_features,
     get_model_by_id,
+    get_models,
     log_request,
     parse_usage_from_response,
     store_prompt_debug,
@@ -43,6 +44,64 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
 
 DEFAULT_MAX_TOKENS = 4096
+ROUTER_MODEL_CREATED = 1704067200  # 2024-01-01 UTC
+
+
+def _openai_model_object(
+    model_id: str,
+    *,
+    owned_by: str = "llm-prompt-router",
+    created: int = ROUTER_MODEL_CREATED,
+) -> dict:
+    return {
+        "id": model_id,
+        "object": "model",
+        "created": created,
+        "owned_by": owned_by,
+    }
+
+
+def _virtual_router_model() -> dict:
+    return _openai_model_object(settings.openai_compat_model_id, owned_by="local")
+
+
+def _registry_model_object(model: Model) -> dict:
+    created = ROUTER_MODEL_CREATED
+    if model.created_at is not None:
+        created = int(model.created_at.timestamp())
+    return _openai_model_object(model.id, owned_by=model.provider, created=created)
+
+
+@router.get("/v1/models")
+async def openai_list_models(db=Depends(get_db)):
+    """OpenAI-compatible model list for clients that require a catalog lookup."""
+    data = [_virtual_router_model()]
+    seen = {settings.openai_compat_model_id}
+    for model in await get_models(db):
+        if not model.is_active or model.id in seen:
+            continue
+        seen.add(model.id)
+        data.append(_registry_model_object(model))
+    return {"object": "list", "data": data}
+
+
+@router.get("/v1/models/{model_id:path}")
+async def openai_retrieve_model(model_id: str, db=Depends(get_db)):
+    """OpenAI-compatible retrieve; supports ids with slashes such as local/LLMRouter."""
+    if model_id == settings.openai_compat_model_id:
+        return _virtual_router_model()
+    model = await get_model_by_id(db, model_id)
+    if not model or not model.is_active:
+        return JSONResponse(
+            status_code=404,
+            content=openai_error_body(
+                f"The model '{model_id}' does not exist",
+                status_code=404,
+                code="model_not_found",
+                param="model",
+            ),
+        )
+    return _registry_model_object(model)
 
 
 def _get_timeout(model_obj: Model) -> float:
